@@ -7,7 +7,7 @@ on:
   # Quand on pousse des commits (git push)...
   push:
     # ...sur n'importe quelle branche ("**" = toutes, y compris celles avec des /)
-    branches: ["**"]
+    branches: ["main"]
   # Quand une pull request est ouverte ou mise à jour...
   pull_request:
     # ...vers n'importe quelle branche cible
