@@ -71,7 +71,7 @@ jobs:
       # Installe exactement les dépendances du package-lock.json
       # (plus strict et reproductible que "npm install")
       - name: Install dependencies
-        run: npm ci
+        run: npm ci --strict-allow-scripts
 
       # Lance le script "lint" défini dans package.json
       # Si ESLint trouve une erreur, la commande échoue et le job devient rouge
@@ -95,7 +95,7 @@ jobs:
           cache: npm
 
       - name: Install dependencies
-        run: npm ci
+        run: npm ci --strict-allow-scripts
 
       # Lance les tests et génère le rapport de couverture
       - name: Tests with coverage
@@ -138,9 +138,7 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
         with:
-          # 0 = historique Git complet. Par défaut, checkout ne récupère que le
-          # dernier commit ; SonarCloud a besoin de tout l'historique pour savoir
-          # quel code est nouveau.
+          # Il est recommandé de désactiver les clones superficiels afin d'améliorer la pertinence des rapports
           fetch-depth: 0
 
       # Récupère l'artefact "coverage" sauvegardé par le job "tests"
