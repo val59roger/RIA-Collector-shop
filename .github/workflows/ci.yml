@@ -178,7 +178,6 @@ jobs:
   # ───────────────────────── STAGE : AUDIT ────────────────────────
   dependency_audit:
     name: Audit dependencies
-    needs: sonarcloud
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
