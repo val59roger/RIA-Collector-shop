@@ -176,7 +176,7 @@ jobs:
           SONAR_HOST_URL: https://sonarcloud.io
 
   # ───────────────────────── STAGE : AUDIT ────────────────────────
-    dependency_audit:
+  dependency_audit:
     name: Audit dependencies
     needs: sonarcloud
     runs-on: ubuntu-latest
