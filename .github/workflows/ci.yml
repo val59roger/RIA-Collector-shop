@@ -1,0 +1,79 @@
+# Nom du workflow, affiché dans l'onglet "Actions" de GitHub
+name: CI
+
+# ─────────────────────────── DÉCLENCHEURS ───────────────────────────
+# "on" définit les événements qui lancent le workflow
+on:
+  # Quand on pousse des commits (git push)...
+  push:
+    # ...sur n'importe quelle branche ("**" = toutes, y compris celles avec des /)
+    branches: ["**"]
+  # Quand une pull request est ouverte ou mise à jour...
+  pull_request:
+    # ...vers n'importe quelle branche cible
+    branches: ["**"]
+
+# ─────────────────────────── CONCURRENCE (STAGE) ────────────────────────────
+# Évite de faire tourner plusieurs exécutions inutiles en même temps
+concurrency:
+  # Deux exécutions avec le même "group" ne peuvent pas tourner ensemble.
+  # - github.workflow : le nom du workflow ("CI")
+  # - github.head_ref : le nom de la branche source, rempli seulement lors d'une PR
+  # - github.ref_name : le nom de la branche, rempli lors d'un push
+  # Le "||" prend la première valeur non vide : push et PR d'une même branche
+  # tombent donc dans le même groupe.
+  group: ci-${{ github.workflow }}-${{ github.head_ref || github.ref_name }}
+  # Un nouveau lancement annule l'ancien encore en cours (équivalent de
+  # "interruptible: true" sur GitLab)
+  cancel-in-progress: true
+
+# ───────────────────────────── PERMISSIONS ──────────────────────────
+# Droits du jeton GITHUB_TOKEN donné automatiquement à chaque job.
+# "contents: read" = lecture seule du code : le minimum nécessaire (moindre privilège)
+permissions:
+  contents: read
+
+# ───────────────────────────── VARIABLES ────────────────────────────
+# Variables globales, utilisables dans tous les jobs
+env:
+  # Version de Node.js (entre guillemets pour rester une chaîne de caractères)
+  NODE_VERSION: "22"
+  # Images Docker de Gitleaks et Trivy (version figée, jamais "latest").
+  # Elles ne sont pas encore utilisées : elles serviront aux stages suivants.
+  GITLEAKS_IMAGE: zricethezav/gitleaks:v8.29.1
+  TRIVY_IMAGE: aquasec/trivy:0.74.0
+
+# ──────────────────────────────── JOBS ──────────────────────────────
+# Un job = une tâche exécutée sur une machine à part. Sans "needs", les jobs
+# tournent en parallèle.
+jobs:
+  # ───────────────────────── STAGE : quality ─────────────────────────
+  lint:
+    # Nom affiché dans l'interface GitHub (et dans les checks de la PR)
+    name: Lint
+    # Type de machine : un runner Linux hébergé par GitHub (obligatoire)
+    runs-on: ubuntu-latest
+    # Liste des étapes, exécutées dans l'ordre
+    steps:
+      # Télécharge le code du dépôt sur le runner (sinon la machine est vide)
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      # Installe Node.js
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          # Version lue dans la variable globale définie plus haut
+          node-version: ${{ env.NODE_VERSION }}
+          # Active le cache des paquets npm, basé sur package-lock.json
+          cache: npm
+
+      # Installe exactement les dépendances du package-lock.json
+      # (plus strict et reproductible que "npm install")
+      - name: Install dependencies
+        run: npm ci
+
+      # Lance le script "lint" défini dans package.json
+      # Si ESLint trouve une erreur, la commande échoue et le job devient rouge
+      - name: Lint
+        run: npm run lint
