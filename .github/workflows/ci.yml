@@ -176,11 +176,19 @@ jobs:
           SONAR_HOST_URL: https://sonarcloud.io
 
   # ───────────────────────── STAGE : AUDIT ────────────────────────
-  dependency_audit:
+    dependency_audit:
     name: Audit dependencies
     needs: sonarcloud
     runs-on: ubuntu-latest
     steps:
-      # Lance l'audit des dépendances
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+
       - name: Audit level high
         run: npm audit --audit-level=high
