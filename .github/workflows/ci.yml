@@ -77,3 +77,40 @@ jobs:
       # Si ESLint trouve une erreur, la commande échoue et le job devient rouge
       - name: Lint
         run: npm run lint
+
+  tests:
+    name: Run Tests
+    needs: lint
+    runs-on: ubuntu-latest
+    steps:
+      # Même préparation que pour lint : code, Node, dépendances.
+      # Chaque job démarre sur une machine vierge, il faut donc tout refaire.
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      # Lance les tests et génère le rapport de couverture
+      - name: Tests with coverage
+        run: npm run test:coverage
+
+      # Sauvegarde le dossier de couverture pour le réutiliser dans un autre job
+      - name: Upload coverage
+        uses: actions/upload-artifact@v4
+        # always() : l'étape s'exécute même si les tests ont échoué,
+        # pour pouvoir consulter le rapport dans tous les cas
+        if: always()
+        with:
+          # Nom de l'artefact (utilisé pour le retrouver au téléchargement)
+          name: coverage
+          # Dossier à sauvegarder
+          path: coverage/
+          # Durée de conservation en jours
+          retention-days: 7
