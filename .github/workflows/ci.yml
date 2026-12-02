@@ -114,3 +114,63 @@ jobs:
           path: coverage/
           # Durée de conservation en jours
           retention-days: 7
+
+  # ───────────────────────── STAGE : security ────────────────────────
+  sonarcloud:
+    name: SonarCloud
+    # Ce job attend la fin du job "tests" : il en a besoin pour récupérer la couverture.
+    # Si "tests" échoue, SonarCloud ne démarre pas.
+    needs: tests
+    # Condition d'exécution : si elle est fausse, le job est "skipped" (ignoré).
+    # Ici, le job tourne sur TOUS les pushs (toutes les branches) et sur toutes les
+    # pull requests, sauf celles venant d'un fork.
+    if: >
+      github.ref == 'refs/heads/main' ||
+      (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)
+    # Lecture de la condition :
+    # - SOIT l'événement n'est pas une pull request (donc un push, sur n'importe
+    #   quelle branche) : le job tourne
+    # - SOIT c'est une pull request ET la branche source vient de ce même dépôt :
+    #   le job tourne. Les PR venant d'un fork n'ont pas accès aux secrets
+    #   (donc pas de SONAR_TOKEN) : le scan échouerait, on les ignore.
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          # 0 = historique Git complet. Par défaut, checkout ne récupère que le
+          # dernier commit ; SonarCloud a besoin de tout l'historique pour savoir
+          # quel code est nouveau.
+          fetch-depth: 0
+
+      # Récupère l'artefact "coverage" sauvegardé par le job "tests"
+      - name: Download coverage
+        uses: actions/download-artifact@v4
+        with:
+          # Nom donné lors de l'upload
+          name: coverage
+          # Dossier où le déposer sur ce runner
+          path: coverage/
+
+      # Vérifie que tout est prêt avant le scan, pour avoir un message clair en cas de problème
+      - name: Check token and coverage report
+        # Rend le secret disponible comme variable d'environnement pour cette étape
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        # "|" permet d'écrire plusieurs commandes shell, une par ligne
+        run: |
+          # "test -n" vérifie que la variable n'est pas vide.
+          # Sinon : affiche un message et quitte avec une erreur (exit 1).
+          test -n "$SONAR_TOKEN" || { echo "Secret SONAR_TOKEN absent"; exit 1; }
+          # Cherche le fichier lcov.info dans coverage/ et ses sous-dossiers.
+          # "grep ." réussit seulement si la recherche a trouvé quelque chose.
+          find coverage -name lcov.info | grep . || { echo "lcov.info introuvable"; exit 1; }
+
+      # Lance l'analyse SonarCloud (lit sonar-project.properties à la racine)
+      - name: SonarCloud scan
+        uses: SonarSource/sonarqube-scan-action@v6
+        env:
+          # Le token qui authentifie le scan auprès de SonarCloud
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+          # L'adresse du serveur SonarCloud
+          SONAR_HOST_URL: https://sonarcloud.io
