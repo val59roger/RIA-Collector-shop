@@ -174,3 +174,13 @@ jobs:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
           # L'adresse du serveur SonarCloud
           SONAR_HOST_URL: https://sonarcloud.io
+
+  # ───────────────────────── STAGE : AUDIT ────────────────────────
+  dependency_audit:
+    name: Audit dependencies
+    needs: sonarcloud
+    runs-on: ubuntu-latest
+    steps:
+      # Lance l'audit des dépendances
+      - name: Audit level high
+        run: npm audit --audit-level=high
