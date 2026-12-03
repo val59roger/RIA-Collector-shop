@@ -32,16 +32,13 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          docker run --rm \
-            -v "$PWD:/repo" \
-            zricethezav/gitleaks:latest \
-            git \
-            --redact \
-            --verbose \
-            --exit-code 1 \
-            --report-format json \
-            --report-path /repo/gitleaks-report.json \
-            /repo
+          gitleaks git
+            --redact
+            --verbose
+            --exit-code 1
+            --report-format json
+            --report-path gitleaks-report.json
+            .
 
       # Publication du rapport même si Gitleaks échoue
       - name: Upload Gitleaks Report
