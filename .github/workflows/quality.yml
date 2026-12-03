@@ -70,8 +70,8 @@ jobs:
       # Vérification de la présence du rapport
       - name: Verify LCOV report
         run: |
-          test -f coverage/lcov.info || {
-            echo "Erreur : coverage/lcov.info introuvable"
+          test -f coverage/ria-collector-shop/lcov.info || {
+            echo "Erreur : coverage/ria-collector-shop/lcov.info introuvable"
             exit 1
           }
 
