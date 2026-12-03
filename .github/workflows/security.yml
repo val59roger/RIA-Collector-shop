@@ -86,7 +86,7 @@ jobs:
 
   trivy-config:
     name: Trivy - Configuration & Dependencies
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
 
     permissions:
       contents: read
@@ -172,7 +172,18 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Générer le rapport Zizmor
+        run: uvx "zizmor@${ZIZMOR_VERSION}" --format=sarif . > results.sarif
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Contrôle Zizmor bloquant
+        run: uvx "zizmor@${ZIZMOR_VERSION}" --format=github .
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
       - name: Upload SARIF file
+        if: always()
         # uses: github/codeql-action/upload-sarif@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea
         uses: github/codeql-action/upload-sarif@v4.39.4
         with:
@@ -180,11 +191,11 @@ jobs:
           category: zizmor
 
       # Publication du rapport même si zizmor échoue
-      - name: Upload Zizmor Report
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: zizmor-report
-          path: results.sarif
-          if-no-files-found: ignore
-          retention-days: 7
+      # - name: Upload Zizmor Report
+      #   if: always()
+      #   uses: actions/upload-artifact@v4
+      #   with:
+      #     name: zizmor-report
+      #     path: results.sarif
+      #     if-no-files-found: ignore
+      #     retention-days: 7
