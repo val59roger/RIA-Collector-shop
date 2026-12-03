@@ -68,7 +68,21 @@ jobs:
         run: npm run build -- --configuration production
 
   # =========================================
-  # 2. QUALITY
+  # 2. SECURITY
+  # =========================================
+
+  security:
+    name: Security Analysis
+
+    uses: $/.github/workflows/security.yml
+
+    permissions:
+      contents: read
+      security-events: write
+      actions: read
+
+  # =========================================
+  # 3. QUALITY
   # =========================================
 
   quality:
@@ -89,7 +103,7 @@ jobs:
       contents: read
 
   # =========================================
-  # 3. AUDIT
+  # 4. AUDIT
   # =========================================
 
   audit:
@@ -103,21 +117,3 @@ jobs:
     permissions:
       contents: read
       pull-requests: read
-
-  # =========================================
-  # 4. SECURITY
-  # =========================================
-
-  security:
-    name: Security Analysis
-
-    # Attend la réussite de audit
-    needs: audit
-
-    uses: $/.github/workflows/security.yml
-
-    permissions:
-      contents: read
-      security-events: write
-      actions: read
-
