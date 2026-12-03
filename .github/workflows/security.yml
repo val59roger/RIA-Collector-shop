@@ -86,7 +86,7 @@ jobs:
 
   trivy-config:
     name: Trivy - Configuration & Dependencies
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
 
     permissions:
       contents: read
@@ -133,7 +133,7 @@ jobs:
       # Analyse les dépendances présentes
       # dans package-lock.json
       - name: Trivy Dependency Scan
-        uses: aquasecurity/trivy-action@0.36.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           scan-type: fs
           scan-ref: .
@@ -179,3 +179,12 @@ jobs:
           sarif_file: results.sarif
           category: zizmor
 
+      # Publication du rapport même si zizmor échoue
+      - name: Upload Zizmor Report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: zizmor-report
+          path: results.sarif
+          if-no-files-found: ignore
+          retention-days: 7
