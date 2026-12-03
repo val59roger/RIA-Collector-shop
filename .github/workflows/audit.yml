@@ -6,6 +6,7 @@ on:
 
 permissions:
   contents: read
+  pull-requests: read
 
 jobs:
 
@@ -21,6 +22,8 @@ jobs:
       # Récupération du code
       - name: Checkout repository
         uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       # Installation de Node.js
       - name: Setup Node.js
@@ -55,6 +58,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       # Analyse les changements de dépendances
       # entre la branche source et la branche cible

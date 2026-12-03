@@ -7,6 +7,9 @@ on:
 permissions:
   contents: read
 
+env:
+  ZIZMOR_VERSION: 1.33.1
+
 jobs:
 
   # =========================================
@@ -19,7 +22,8 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        # uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        uses: actions/checkout@v7.0.1
         with:
           # Récupère tout l'historique Git
           # pour détecter les secrets dans les anciens commits
@@ -28,14 +32,10 @@ jobs:
       # Analyse les commits et les fichiers
       # pour rechercher les secrets exposés
       - name: Run Gitleaks CLI
-        run: |
-          gitleaks git
-            --redact
-            --verbose
-            --exit-code 1
-            --report-format json
-            --report-path gitleaks-report.json
-            .
+        # uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e
+        uses: gitleaks/gitleaks-action@v3
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       # Publication du rapport même si Gitleaks échoue
       - name: Upload Gitleaks Report
@@ -63,6 +63,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       # Initialisation de CodeQL
       # javascript-typescript couvre TypeScript
@@ -88,29 +90,41 @@ jobs:
 
     permissions:
       contents: read
-      security-events: write
 
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v7
-
-      # -------------------------------------
-      # Scan des configurations
-      # -------------------------------------
-
-      # Analyse notamment :
-      # - Dockerfile
-      # - Fichiers Docker Compose
-      # - Configurations d'infrastructure
-      # - Mauvaises pratiques de configuration
-      - name: Trivy Configuration Scan
-        uses: aquasecurity/trivy-action@0.36.0
+      - name: Check out Git repository
+        uses: actions/checkout@v4
         with:
-          scan-type: config
+          persist-credentials: false
+
+      # The first call to the action will invoke setup-trivy and install trivy
+      - name: Generate Trivy Vulnerability Report
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: "fs"
+          output: trivy-report.json
+          format: json
           scan-ref: .
+          exit-code: 0
+
+      - name: Upload Vulnerability Scan Results
+        uses: actions/upload-artifact@v4
+        with:
+          name: trivy-report
+          path: trivy-report.json
+          retention-days: 30
+
+      - name: Fail build on High/Criticial Vulnerabilities
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: "fs"
           format: table
-          exit-code: '1'
+          scan-ref: .
           severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: 1
+          # On a subsequent call to the action we know trivy is already installed so can skip this
+          skip-setup-trivy: true
 
       # -------------------------------------
       # Scan des dépendances
@@ -134,29 +148,34 @@ jobs:
   # =========================================
 
   zizmor:
-    name: Zizmor - GitHub Actions Security
+    name: Zizmor - GitHub Actions Security 🌈
     runs-on: ubuntu-latest
 
     permissions:
-      contents: read
-      actions: read
+      security-events: write # Required for upload-sarif (used by zizmor-action) to upload SARIF files.
+      contents: read         # Only needed for private repos. Needed to clone the repo.
+      actions: read          # Only needed for private repos. Needed for upload-sarif to read workflow run info.
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        # uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        uses: actions/checkout@v7.0.1
         with:
-          # Évite de conserver les identifiants Git
-          # dans la configuration du dépôt
           persist-credentials: false
 
-      # Analyse les fichiers YAML des GitHub Actions
-      # pour détecter les mauvaises pratiques de sécurité
-      - name: Run Zizmor
-        uses: zizmorcore/zizmor-action@45d7276c9ca790aabd705e31ca99c6185c3e76dd # v0.8.1
+      - name: Install the latest version of uv
+        # uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d
+        uses: astral-sh/setup-uv@v10.4.0
+
+      - name: Run zizmor 🌈
+        run: uvx "zizmor@${ZIZMOR_VERSION}" --format=sarif . > results.sarif
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Upload SARIF file
+        # uses: github/codeql-action/upload-sarif@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea
+        uses: github/codeql-action/upload-sarif@v4.39.4
         with:
-          # Affiche les résultats dans les logs
-          # et sous forme d'annotations GitHub
-          # sans nécessiter GitHub Advanced Security
-          advanced-security: false
-          annotations: true
+          sarif_file: results.sarif
+          category: zizmor
 
