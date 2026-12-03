@@ -38,7 +38,7 @@ jobs:
       # de niveau HIGH ou CRITICAL est détectée
       - name: Run NPM Audit
         run: npm audit --audit-level=high
-        allow_failure: false
+        continue-on-error: false
 
   # =========================================
   # 2. DEPENDENCY REVIEW
