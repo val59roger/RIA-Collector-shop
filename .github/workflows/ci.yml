@@ -1,191 +1,66 @@
 # Nom du workflow, affiché dans l'onglet "Actions" de GitHub
-name: CI
+name: CI - Source & Preparation
 
-# ─────────────────────────── DÉCLENCHEURS ───────────────────────────
-# "on" définit les événements qui lancent le workflow
+# Seul ce workflow écoute les événements GitHub
 on:
-  # Quand on pousse des commits (git push)...
   push:
-    # ...sur n'importe quelle branche ("**" = toutes, y compris celles avec des /)
-    branches: ["main"]
-  # Quand une pull request est ouverte ou mise à jour...
-  pull_request:
-    # ...vers n'importe quelle branche cible
-    branches: ["**"]
+    branches:
+      - main
 
-# ─────────────────────────── CONCURRENCE (STAGE) ────────────────────────────
-# Évite de faire tourner plusieurs exécutions inutiles en même temps
+  pull_request:
+    branches:
+      - main
+
+  # Permet de lancer manuellement le workflow
+  workflow_dispatch:
+
+# Évite les exécutions inutiles en doublon
 concurrency:
-  # Deux exécutions avec le même "group" ne peuvent pas tourner ensemble.
-  # - github.workflow : le nom du workflow ("CI")
-  # - github.head_ref : le nom de la branche source, rempli seulement lors d'une PR
-  # - github.ref_name : le nom de la branche, rempli lors d'un push
-  # Le "||" prend la première valeur non vide : push et PR d'une même branche
-  # tombent donc dans le même groupe.
-  group: ci-${{ github.workflow }}-${{ github.head_ref || github.ref_name }}
-  # Un nouveau lancement annule l'ancien encore en cours (équivalent de
-  # "interruptible: true" sur GitLab)
+  group: angular-ci-${{ github.workflow }}-${{ github.head_ref || github.ref }}
   cancel-in-progress: true
 
-# ───────────────────────────── PERMISSIONS ──────────────────────────
-# Droits du jeton GITHUB_TOKEN donné automatiquement à chaque job.
-# "contents: read" = lecture seule du code : le minimum nécessaire (moindre privilège)
+# Permissions minimales par défaut
 permissions:
   contents: read
 
-# ───────────────────────────── VARIABLES ────────────────────────────
-# Variables globales, utilisables dans tous les jobs
-env:
-  # Version de Node.js (entre guillemets pour rester une chaîne de caractères)
-  NODE_VERSION: "22"
-  # Images Docker de Gitleaks et Trivy (version figée, jamais "latest").
-  # Elles ne sont pas encore utilisées : elles serviront aux stages suivants.
-  GITLEAKS_IMAGE: zricethezav/gitleaks:v8.29.1
-  TRIVY_IMAGE: aquasec/trivy:0.74.0
-
-# ──────────────────────────────── JOBS ──────────────────────────────
-# Un job = une tâche exécutée sur une machine à part. Sans "needs", les jobs
-# tournent en parallèle.
 jobs:
-  # ───────────────────────── STAGE : quality ─────────────────────────
-  lint:
-    # Nom affiché dans l'interface GitHub (et dans les checks de la PR)
-    name: Lint
-    # Type de machine : un runner Linux hébergé par GitHub (obligatoire)
-    runs-on: ubuntu-latest
-    # Liste des étapes, exécutées dans l'ordre
-    steps:
-      # Télécharge le code du dépôt sur le runner (sinon la machine est vide)
-      - name: Checkout code
-        uses: actions/checkout@v4
 
-      # Installe Node.js
+  # =========================================
+  # 1. SOURCE / PREPARATION
+  # =========================================
+
+  preparation:
+    name: Source & Preparation
+    runs-on: ubuntu-latest
+
+    steps:
+      # 1. Récupération du code depuis GitHub
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      # 2. Installation de Node.js 24
+      # Compatible avec Angular 22
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
-          # Version lue dans la variable globale définie plus haut
-          node-version: ${{ env.NODE_VERSION }}
-          # Active le cache des paquets npm, basé sur package-lock.json
-          cache: npm
+          node-version: '24.15.0'
 
-      # Installe exactement les dépendances du package-lock.json
-      # (plus strict et reproductible que "npm install")
-      - name: Install dependencies
-        run: npm ci --strict-allow-scripts
+          # Active le cache npm
+          # Le cache est basé sur le package-lock.json
+          cache: 'npm'
 
-      # Lance le script "lint" défini dans package.json
-      # Si ESLint trouve une erreur, la commande échoue et le job devient rouge
-      - name: Lint
-        run: npm run lint
-
-  tests:
-    name: Run Tests
-    needs: lint
-    runs-on: ubuntu-latest
-    steps:
-      # Même préparation que pour lint : code, Node, dépendances.
-      # Chaque job démarre sur une machine vierge, il faut donc tout refaire.
-      - name: Checkout code
-        uses: actions/checkout@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-          cache: npm
-
-      - name: Install dependencies
-        run: npm ci --strict-allow-scripts
-
-      # Lance les tests et génère le rapport de couverture
-      - name: Tests with coverage
-        run: npm run test:coverage
-
-      # Sauvegarde le dossier de couverture pour le réutiliser dans un autre job
-      - name: Upload coverage
-        uses: actions/upload-artifact@v4
-        # always() : l'étape s'exécute même si les tests ont échoué,
-        # pour pouvoir consulter le rapport dans tous les cas
-        if: always()
-        with:
-          # Nom de l'artefact (utilisé pour le retrouver au téléchargement)
-          name: coverage
-          # Dossier à sauvegarder
-          path: coverage/
-          # Durée de conservation en jours
-          retention-days: 7
-
-  # ───────────────────────── STAGE : security ────────────────────────
-  sonarcloud:
-    name: SonarCloud
-    # Ce job attend la fin du job "tests" : il en a besoin pour récupérer la couverture.
-    # Si "tests" échoue, SonarCloud ne démarre pas.
-    needs: tests
-    # Condition d'exécution : si elle est fausse, le job est "skipped" (ignoré).
-    # Ici, le job tourne sur TOUS les pushs (toutes les branches) et sur toutes les
-    # pull requests, sauf celles venant d'un fork.
-    if: >
-      github.ref == 'refs/heads/main' ||
-      (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)
-    # Lecture de la condition :
-    # - SOIT l'événement n'est pas une pull request (donc un push, sur n'importe
-    #   quelle branche) : le job tourne
-    # - SOIT c'est une pull request ET la branche source vient de ce même dépôt :
-    #   le job tourne. Les PR venant d'un fork n'ont pas accès aux secrets
-    #   (donc pas de SONAR_TOKEN) : le scan échouerait, on les ignore.
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-        with:
-          # Il est recommandé de désactiver les clones superficiels afin d'améliorer la pertinence des rapports
-          fetch-depth: 0
-
-      # Récupère l'artefact "coverage" sauvegardé par le job "tests"
-      - name: Download coverage
-        uses: actions/download-artifact@v4
-        with:
-          # Nom donné lors de l'upload
-          name: coverage
-          # Dossier où le déposer sur ce runner
-          path: coverage/
-
-      # Vérifie que tout est prêt avant le scan, pour avoir un message clair en cas de problème
-      - name: Check token and coverage report
-        # Rend le secret disponible comme variable d'environnement pour cette étape
-        env:
-          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
-        # "|" permet d'écrire plusieurs commandes shell, une par ligne
+      # 3. Vérification des versions installées
+      - name: Check Node and npm versions
         run: |
-          # "test -n" vérifie que la variable n'est pas vide.
-          # Sinon : affiche un message et quitte avec une erreur (exit 1).
-          test -n "$SONAR_TOKEN" || { echo "Secret SONAR_TOKEN absent"; exit 1; }
-          # Cherche le fichier lcov.info dans coverage/ et ses sous-dossiers.
-          # "grep ." réussit seulement si la recherche a trouvé quelque chose.
-          find coverage -name lcov.info | grep . || { echo "lcov.info introuvable"; exit 1; }
+          node --version
+          npm --version
 
-      # Lance l'analyse SonarCloud (lit sonar-project.properties à la racine)
-      - name: SonarCloud scan
-        uses: SonarSource/sonarqube-scan-action@v6
-        env:
-          # Le token qui authentifie le scan auprès de SonarCloud
-          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
-          # L'adresse du serveur SonarCloud
-          SONAR_HOST_URL: https://sonarcloud.io
+      # 4. Installation des dépendances
+      # npm ci utilise exactement le package-lock.json
+      - name: Install dependencies
+        run: npm ci
 
-  # ───────────────────────── STAGE : AUDIT ────────────────────────
-  dependency_audit:
-    name: Audit dependencies
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-          cache: npm
-
-      - name: Audit level high
-        run: npm audit --audit-level=high
+      # 5. Compilation Angular en mode production
+      # Vérifie que le projet peut être compilé
+      - name: Build Angular
+        run: npm run build -- --configuration production
