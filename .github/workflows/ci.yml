@@ -101,3 +101,21 @@ jobs:
     permissions:
       contents: read
       pull-requests: read
+
+  # =========================================
+  # 4. SECURITY
+  # =========================================
+
+  security:
+    name: Security Analysis
+
+    # Attend la réussite de audit
+    needs: audit
+
+    uses: ./.github/workflows/security.yml
+
+    permissions:
+      contents: read
+      security-events: write
+      actions: read
+

@@ -1,0 +1,168 @@
+# Nom du workflow, affiché dans l'onglet "Actions" de GitHub
+name: Security - DevSecOps Analysis
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+
+  # =========================================
+  # 1. GITLEAKS
+  # =========================================
+
+  gitleaks:
+    name: Gitleaks - Secrets Detection
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Récupère tout l'historique Git
+          # pour détecter les secrets dans les anciens commits
+          fetch-depth: 0
+
+      # Analyse les commits et les fichiers
+      # pour rechercher les secrets exposés
+      - name: Run Gitleaks CLI
+        uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          docker run --rm \
+            -v "$PWD:/repo" \
+            zricethezav/gitleaks:latest \
+            git \
+            --redact \
+            --verbose \
+            --exit-code 1 \
+            --report-format json \
+            --report-path /repo/gitleaks-report.json \
+            /repo
+
+      # Publication du rapport même si Gitleaks échoue
+      - name: Upload Gitleaks Report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gitleaks-report
+          path: gitleaks-report.json
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # =========================================
+  # 2. CODEQL
+  # =========================================
+
+  codeql:
+    name: CodeQL - SAST
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
+      security-events: write
+      actions: read
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      # Initialisation de CodeQL
+      # javascript-typescript couvre TypeScript
+      # et donc ton application Angular
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@v4
+        with:
+          languages: javascript-typescript
+          build-mode: none
+
+      # Analyse du code et remontée des résultats
+      # dans l'onglet Security de GitHub
+      - name: Perform CodeQL Analysis
+        uses: github/codeql-action/analyze@v4
+
+  # =========================================
+  # 3. TRIVY - CONFIGURATION ET DEPENDANCES
+  # =========================================
+
+  trivy-config:
+    name: Trivy - Configuration & Dependencies
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
+      security-events: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      # -------------------------------------
+      # Scan des configurations
+      # -------------------------------------
+
+      # Analyse notamment :
+      # - Dockerfile
+      # - Fichiers Docker Compose
+      # - Configurations d'infrastructure
+      # - Mauvaises pratiques de configuration
+      - name: Trivy Configuration Scan
+        uses: aquasecurity/trivy-action@0.36.0
+        with:
+          scan-type: config
+          scan-ref: .
+          format: table
+          exit-code: '1'
+          severity: HIGH,CRITICAL
+
+      # -------------------------------------
+      # Scan des dépendances
+      # -------------------------------------
+
+      # Analyse les dépendances présentes
+      # dans package-lock.json
+      - name: Trivy Dependency Scan
+        uses: aquasecurity/trivy-action@0.36.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          scanners: vuln
+          format: table
+          exit-code: '1'
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+
+  # =========================================
+  # 4. ZIZMOR
+  # =========================================
+
+  zizmor:
+    name: Zizmor - GitHub Actions Security
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
+      actions: read
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          # Évite de conserver les identifiants Git
+          # dans la configuration du dépôt
+          persist-credentials: false
+
+      # Analyse les fichiers YAML des GitHub Actions
+      # pour détecter les mauvaises pratiques de sécurité
+      - name: Run Zizmor
+        uses: zizmorcore/zizmor-action@45d7276c9ca790aabd705e31ca99c6185c3e76dd # v0.8.1
+        with:
+          # Affiche les résultats dans les logs
+          # et sous forme d'annotations GitHub
+          # sans nécessiter GitHub Advanced Security
+          advanced-security: false
+          annotations: true
+
