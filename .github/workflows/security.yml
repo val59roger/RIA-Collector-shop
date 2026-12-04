@@ -28,6 +28,7 @@ jobs:
           # Récupère tout l'historique Git
           # pour détecter les secrets dans les anciens commits
           fetch-depth: 0
+          persist-credentials: false
 
       # Analyse les commits et les fichiers
       # pour rechercher les secrets exposés
