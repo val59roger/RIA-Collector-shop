@@ -126,7 +126,9 @@ jobs:
     name: Docker Build & Scan
 
     # Attend la réussite de security et audit
-    needs: security, audit
+    needs:
+      - security
+      - audit
 
     uses: ./.github/workflows/docker.yml
 
