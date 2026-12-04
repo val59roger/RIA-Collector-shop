@@ -76,9 +76,6 @@ jobs:
 
     uses: $/.github/workflows/security.yml
 
-    timeout-minutes: 20
-    continue-on-error: true
-
     permissions:
       contents: read
       security-events: write
