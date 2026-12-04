@@ -134,5 +134,14 @@ jobs:
       - name: SonarQube Cloud Scan
         # uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16
         uses: SonarSource/sonarqube-scan-action@v8.5.1
+        timeout-minutes: 10
+        continue-on-error: true
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+
+      # Vérification de l'état d'exécution de SonarQube (en cas d'indisponibilité du service)
+      - name: SonarQube - Check execution status
+        if: steps.sonar.outcome == 'failure'
+        run: |
+          echo "::warning::SonarQube Cloud est indisponible ou l'analyse a échoué."
+          echo "La pipeline continue sans attendre SonarQube."

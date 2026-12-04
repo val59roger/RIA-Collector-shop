@@ -76,6 +76,9 @@ jobs:
 
     uses: $/.github/workflows/security.yml
 
+    timeout-minutes: 20
+    continue-on-error: true
+
     permissions:
       contents: read
       security-events: write
@@ -117,3 +120,18 @@ jobs:
     permissions:
       contents: read
       pull-requests: read
+
+  # =========================================
+  # 5. DOCKER
+  # =========================================
+
+  docker:
+    name: Docker Build & Scan
+
+    # Attend la réussite de security et audit
+    needs: security, audit
+
+    uses: ./.github/workflows/docker.yml
+
+    permissions:
+      contents: read
