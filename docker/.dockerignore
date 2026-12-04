@@ -1,0 +1,16 @@
+node_modules
+coverage
+.github
+.npm
+.sonar
+.scannerwork
+.trivycache
+.env*
+docs
+*.tar
+*-report.json
+npm-debug.log*
+.DS_Store
+sonar-project.properties
+eslint.config.js
+vitest.config.js

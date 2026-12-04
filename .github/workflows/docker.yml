@@ -1,0 +1,51 @@
+# Nom du workflow, affiché dans l'onglet "Actions" de GitHub
+name: Docker - Build & Security Scan
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+
+  docker:
+    name: Docker Build & Scan
+    runs-on: ubuntu-latest
+
+    steps:
+
+      # 1. Récupération du code
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      # -------------------------------------
+      # 2. DOCKER BUILD
+      # -------------------------------------
+
+      # Construction de l'image Docker
+      # Le SHA du commit permet d'identifier précisément
+      # la version de l'application construite
+      - name: Build Docker image
+        run: |
+          docker build \
+            --tag angular-app:${{ github.sha }} \
+            .
+
+      # -------------------------------------
+      # 3. TRIVY IMAGE SCAN
+      # -------------------------------------
+
+      # Analyse de l'image Docker construite
+      # Détecte les vulnérabilités des composants
+      # système et des bibliothèques embarquées
+      - name: Trivy Docker Image Scan
+        uses: aquasecurity/trivy-action@0.36.0
+        with:
+          image-ref: angular-app:${{ github.sha }}
+          format: table
+          exit-code: '1'
+          severity: HIGH,CRITICAL
+          vuln-type: os,library
+          ignore-unfixed: true
+

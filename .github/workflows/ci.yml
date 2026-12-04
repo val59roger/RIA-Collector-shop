@@ -1,0 +1,136 @@
+# Nom du workflow, affiché dans l'onglet "Actions" de GitHub
+name: CI - Source & Preparation
+
+# Seul ce workflow écoute les événements GitHub
+on:
+  push:
+    branches:
+      - main
+
+  pull_request:
+    branches:
+      - main
+
+  # Permet de lancer manuellement le workflow
+  workflow_dispatch:
+
+# Évite les exécutions inutiles en doublon
+concurrency:
+  group: angular-ci-${{ github.workflow }}-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
+
+# Permissions minimales par défaut
+permissions:
+  contents: read
+
+jobs:
+
+  # =========================================
+  # 1. SOURCE / PREPARATION
+  # =========================================
+
+  preparation:
+    name: Source & Preparation
+    runs-on: ubuntu-latest
+
+    steps:
+      # 1. Récupération du code depuis GitHub
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # 2. Installation de Node.js 24
+      # Compatible avec Angular 22
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24.15.0'
+
+          # Active le cache npm
+          # Le cache est basé sur le package-lock.json
+          cache: 'npm'
+
+      # 3. Vérification des versions installées
+      - name: Check Node and npm versions
+        run: |
+          node --version
+          npm --version
+
+      # 4. Installation des dépendances
+      # npm ci utilise exactement le package-lock.json
+      - name: Install dependencies
+        run: npm ci
+
+      # 5. Compilation Angular en mode production
+      # Vérifie que le projet peut être compilé
+      - name: Build Angular
+        run: npm run build -- --configuration production
+
+  # =========================================
+  # 2. SECURITY
+  # =========================================
+
+  security:
+    name: Security Analysis
+
+    uses: $/.github/workflows/security.yml
+
+    permissions:
+      contents: read
+      security-events: write
+      actions: read
+
+  # =========================================
+  # 3. QUALITY
+  # =========================================
+
+  quality:
+    name: Quality Analysis
+
+    # Attend obligatoirement la réussite de preparation
+    needs: preparation
+
+    # Appel du workflow quality.yml
+    uses: $/.github/workflows/quality.yml
+
+    # Transmission du token Sonar
+    secrets:
+      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+
+    # Permissions nécessaires à l'analyse
+    permissions:
+      contents: read
+
+  # =========================================
+  # 4. AUDIT
+  # =========================================
+
+  audit:
+    name: Dependency Audit
+
+    # Attend la réussite de quality
+    needs: quality
+
+    uses: $/.github/workflows/audit.yml
+
+    permissions:
+      contents: read
+      pull-requests: read
+
+  # =========================================
+  # 5. DOCKER
+  # =========================================
+
+  docker:
+    name: Docker Build & Scan
+
+    # Attend la réussite de security et audit
+    needs:
+      - security
+      - audit
+
+    uses: ./.github/workflows/docker.yml
+
+    permissions:
+      contents: read

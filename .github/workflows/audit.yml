@@ -1,0 +1,73 @@
+# Nom du workflow, affiché dans l'onglet "Actions" de GitHub
+name: Audit - Dependencies Security
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+
+  # =========================================
+  # 1. NPM AUDIT
+  # =========================================
+
+  npm-audit:
+    name: NPM Audit
+    runs-on: ubuntu-latest
+
+    steps:
+      # Récupération du code
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # Installation de Node.js
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24.15.0'
+          cache: 'npm'
+
+      # Installation des dépendances
+      - name: Install dependencies
+        run: npm ci
+
+      # Analyse des vulnérabilités npm
+      # Bloque le workflow si une vulnérabilité
+      # de niveau HIGH ou CRITICAL est détectée
+      - name: Run NPM Audit
+        run: npm audit --audit-level=high
+        continue-on-error: false
+
+  # =========================================
+  # 2. DEPENDENCY REVIEW
+  # =========================================
+
+  dependency-review:
+    name: Dependency Review
+
+    # Cette analyse nécessite une Pull Request
+    if: github.event_name == 'pull_request'
+
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # Analyse les changements de dépendances
+      # entre la branche source et la branche cible
+      - name: Dependency Review
+        uses: actions/dependency-review-action@v5
+        with:
+
+          # Bloque si une vulnérabilité HIGH ou CRITICAL
+          # est introduite par une nouvelle dépendance
+          fail-on-severity: high
+

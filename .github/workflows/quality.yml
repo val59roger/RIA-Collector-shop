@@ -1,0 +1,147 @@
+
+name: Quality - Code Analysis & Tests
+
+# Ce workflow est appelé par ci.yml
+on:
+  workflow_call:
+    secrets:
+      SONAR_TOKEN:
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+
+  # =========================================
+  # 1. LINT
+  # =========================================
+
+  lint:
+    name: ESLint
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24.15.0'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run ESLint
+        run: npm run lint
+
+  # =========================================
+  # 2. TESTS UNITAIRES
+  # =========================================
+
+  unit-tests:
+    name: Unit Tests & Coverage
+    runs-on: ubuntu-latest
+
+    # Les tests attendent obligatoirement
+    # la réussite du lint
+    needs: lint
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24.15.0'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      # Exécution des tests avec Vitest
+      # Lance les tests et génère le rapport de couverture
+      - name: Tests with coverage
+        run: npm run test:coverage
+
+      # Vérification de la présence du rapport
+      - name: Verify LCOV report
+        run: |
+          find coverage -name lcov.info | grep . || {
+            echo "Erreur : lcov.info introuvable"
+            exit 1
+          }
+
+      # Vérifie que le rapport LCOV a bien été généré
+      - name: Upload coverage report
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: coverage-report
+          path: coverage/
+          retention-days: 7
+          if-no-files-found: error
+
+  # =========================================
+  # 3. SONARQUBE CLOUD
+  # =========================================
+
+  sonar:
+    name: SonarQube Cloud
+    runs-on: ubuntu-latest
+
+    # Sonar attend la réussite des tests
+    needs: unit-tests
+
+    # Condition d'exécution : si elle est fausse, le job est "skipped" (ignoré).
+    # Ici, le job tourne sur TOUS les pushs (toutes les branches)
+    if: >
+      github.ref == 'refs/heads/main' ||
+      (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)
+
+    steps:
+      - name: Checkout repository
+        # uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        uses: actions/checkout@v4.3.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Cache SonarQube packages
+        # uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        uses: actions/cache@v4.3.0
+        with:
+          path: ~/.sonar/cache
+          key: ${{ runner.os }}-sonar
+          restore-keys: ${{ runner.os }}-sonar
+
+      # Récupération du rapport LCOV généré
+      # par le job unit-tests
+      - name: Download Coverage Report
+        uses: actions/download-artifact@v4
+        with:
+          name: coverage-report
+          path: coverage
+
+      # Analyse du code sur SonarQube Cloud
+      - name: SonarQube Cloud Scan
+        # uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16
+        uses: SonarSource/sonarqube-scan-action@v8.5.1
+        timeout-minutes: 10
+        continue-on-error: true
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+
+      # Vérification de l'état d'exécution de SonarQube (en cas d'indisponibilité du service)
+      - name: SonarQube - Check execution status
+        if: steps.sonar.outcome == 'failure'
+        run: |
+          echo "::warning::SonarQube Cloud est indisponible ou l'analyse a échoué."
+          echo "La pipeline continue sans attendre SonarQube."
