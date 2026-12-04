@@ -137,10 +137,10 @@ jobs:
         with:
           scan-type: fs
           scan-ref: .
-          scanners: vuln
+          scanners: vuln,secret,misconfig,license
           format: table
           exit-code: '1'
-          severity: HIGH,CRITICAL
+          severity: MEDIUM,HIGH,CRITICAL
           ignore-unfixed: true
 
   # =========================================
@@ -152,50 +152,17 @@ jobs:
     runs-on: ubuntu-latest
 
     permissions:
-      security-events: write # Required for upload-sarif (used by zizmor-action) to upload SARIF files.
       contents: read         # Only needed for private repos. Needed to clone the repo.
-      actions: read          # Only needed for private repos. Needed for upload-sarif to read workflow run info.
-
     steps:
       - name: Checkout repository
-        # uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
 
       - name: Install the latest version of uv
-        # uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d
         uses: astral-sh/setup-uv@v10.4.0
 
       - name: Run zizmor 🌈
-        run: uvx "zizmor@${ZIZMOR_VERSION}" --format=sarif . > results.sarif
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Générer le rapport Zizmor
-        run: uvx "zizmor@${ZIZMOR_VERSION}" --format=sarif . > results.sarif
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Contrôle Zizmor bloquant
         run: uvx "zizmor@${ZIZMOR_VERSION}" --format=github .
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Upload SARIF file
-        if: always()
-        # uses: github/codeql-action/upload-sarif@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea
-        uses: github/codeql-action/upload-sarif@v4.39.4
-        with:
-          sarif_file: results.sarif
-          category: zizmor
-
-      # Publication du rapport même si zizmor échoue
-      # - name: Upload Zizmor Report
-      #   if: always()
-      #   uses: actions/upload-artifact@v4
-      #   with:
-      #     name: zizmor-report
-      #     path: results.sarif
-      #     if-no-files-found: ignore
-      #     retention-days: 7
