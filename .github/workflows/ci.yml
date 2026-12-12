@@ -130,7 +130,7 @@ jobs:
       - security
       - audit
 
-    uses: ./.github/workflows/docker.yml
+    uses: $/.github/workflows/docker.yml
 
     permissions:
       contents: read
