@@ -34,15 +34,38 @@ jobs:
             --tag angular-app:${{ github.sha }} \
             .
 
+      
       # -------------------------------------
-      # 3. TRIVY IMAGE SCAN
+      # 3. Smock test du conteneur
+      # -------------------------------------
+      - name: Smoke test du conteneur
+        env:
+          IMAGE: angular-app:${{ github.sha }}
+        run: |
+          docker run -d --name smoke -p 8080:8080 "$IMAGE"
+
+          # Page d'accueil (réessaie le temps que Nginx démarre)
+          curl -fsS --retry 10 --retry-delay 2 --retry-all-errors \
+            http://localhost:8080/ | grep "<app-root"
+
+          # Route Angular : vérifie le try_files de nginx.conf
+          curl -fsS http://localhost:8080/une-route | grep "<app-root"
+
+      - name: Logs et nettoyage
+        if: always()
+        run: |
+          docker logs smoke || true
+          docker rm -f smoke || true
+
+      # -------------------------------------
+      # 4. TRIVY IMAGE SCAN
       # -------------------------------------
 
       # Analyse de l'image Docker construite
       # Détecte les vulnérabilités des composants
       # système et des bibliothèques embarquées
       - name: Trivy Docker Image Scan
-        uses: aquasecurity/trivy-action@0.36.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: angular-app:${{ github.sha }}
           format: table

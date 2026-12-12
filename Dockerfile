@@ -12,9 +12,9 @@ COPY nginx.conf /etc/nginx/conf.d/default.conf
 
 COPY --from=build /app/dist/RIA-Collector-shop/browser ./usr/share/nginx/html
 
-USER node
+USER nginx
 
-EXPOSE 80
+EXPOSE 8080
 CMD ["nginx", "-g", "daemon off;"]
 
 # ================== commande Docker ==================
