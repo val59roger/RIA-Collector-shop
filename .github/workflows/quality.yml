@@ -108,19 +108,18 @@ jobs:
 
     steps:
       - name: Checkout repository
-        # uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
-        uses: actions/checkout@v4.3.1
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Cache SonarQube packages
-        # uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
-        uses: actions/cache@v4.3.0
-        with:
-          path: ~/.sonar/cache
-          key: ${{ runner.os }}-sonar
-          restore-keys: ${{ runner.os }}-sonar
+      # - name: Cache SonarQube packages
+      #   # uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+      #   uses: actions/cache@v4.3.0
+      #   with:
+      #     path: ~/.sonar/cache
+      #     key: ${{ runner.os }}-sonar
+      #     restore-keys: ${{ runner.os }}-sonar
 
       # Récupération du rapport LCOV généré
       # par le job unit-tests
@@ -135,13 +134,5 @@ jobs:
         # uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16
         uses: SonarSource/sonarqube-scan-action@v8.5.1
         timeout-minutes: 10
-        continue-on-error: true
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
-
-      # Vérification de l'état d'exécution de SonarQube (en cas d'indisponibilité du service)
-      - name: SonarQube - Check execution status
-        if: steps.sonar.outcome == 'failure'
-        run: |
-          echo "::warning::SonarQube Cloud est indisponible ou l'analyse a échoué."
-          echo "La pipeline continue sans attendre SonarQube."
