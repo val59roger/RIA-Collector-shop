@@ -40,7 +40,7 @@ jobs:
         with:
           context: .
           push: true
-          tags: user/app:latest
+          tags: ${{ vars.DOCKERHUB_USERNAME }}/ria-collector-shop:latest
 
       # # 1. Récupération du code
       # - name: Checkout repository
