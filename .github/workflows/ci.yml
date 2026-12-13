@@ -132,5 +132,9 @@ jobs:
 
     uses: $/.github/workflows/docker.yml
 
+    # Transmission du token Docker Hub
+    secrets:
+      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+
     permissions:
       contents: read

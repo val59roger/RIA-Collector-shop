@@ -3,6 +3,9 @@ name: Docker - Build & Security Scan
 
 on:
   workflow_call:
+    secrets:
+      DOCKERHUB_TOKEN:
+        required: true
 
 permissions:
   contents: read
