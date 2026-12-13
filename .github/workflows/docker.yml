@@ -42,40 +42,6 @@ jobs:
           push: true
           tags: ${{ vars.DOCKERHUB_USERNAME }}/ria-collector-shop:latest
 
-      # # 1. Récupération du code
-      # - name: Checkout repository
-      #   uses: actions/checkout@v7
-      #   with:
-      #     persist-credentials: false
-
-      # -------------------------------------
-      # 2. DOCKER BUILD
-      # -------------------------------------
-      # - name: Setup Docker Buildx
-      #   uses: docker/setup-buildx-action@v4
-
-      # - name: Build Docker image (without push)
-      #   uses: docker/build-push-action@v7
-      #   with:
-      #     context: .
-      #     file: ./Dockerfile
-      #     push: false
-      #     load: true
-      #     tags: angular-nginx-test:ci
-
-      # - name: Run container and verify HTTP response
-      #   run: |
-      #     docker run -d --name angular-test -p 8080:80 angular-nginx-test:ci
-      #     sleep 3
-      #     docker ps --filter "name=angular-test" --format "{{.Status}}"
-      #     curl -fsS http://localhost:8080/ | head -n 20
-
-      # - name: Stop and clean up container
-      #   if: always()
-      #   run: |
-      #     docker stop angular-test || true
-      #     docker rm angular-test || true
-
       # -------------------------------------
       # 4. TRIVY IMAGE SCAN
       # -------------------------------------
@@ -83,13 +49,13 @@ jobs:
       # Analyse de l'image Docker construite
       # Détecte les vulnérabilités des composants
       # système et des bibliothèques embarquées
-      # - name: Trivy Docker Image Scan
-      #   uses: aquasecurity/trivy-action@v0.36.0
-      #   with:
-      #     image-ref: angular-app:${{ github.sha }}
-      #     format: table
-      #     exit-code: '1'
-      #     severity: HIGH,CRITICAL
-      #     vuln-type: os,library
-      #     ignore-unfixed: true
+      - name: Trivy Docker Image Scan
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: angular-app:${{ github.sha }}
+          format: table
+          exit-code: '1'
+          severity: HIGH,CRITICAL
+          vuln-type: os,library
+          ignore-unfixed: true
 
