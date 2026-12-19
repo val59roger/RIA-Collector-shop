@@ -1,0 +1,69 @@
+# Nom du workflow, affiché dans l'onglet "Actions" de GitHub
+name: Docker - Build & Security Scan
+
+on:
+  workflow_call:
+    secrets:
+      DOCKERHUB_TOKEN:
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+
+  docker:
+    name: Docker Build & Scan
+    runs-on: ubuntu-latest
+
+    steps:
+
+        # =========================================
+        # 1. checkout the repository
+        # =========================================
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+            persist-credentials: false
+
+        # =========================================
+        # 2. Login to Docker Hub
+        # =========================================
+      - name: Login to Docker Hub
+        uses: docker/login-action@v4
+        with:
+          username: ${{ vars.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+        # =========================================
+        # 3. Build Docker image
+        # =========================================
+      - name: Build image
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          load: true      # garde l'image sur le runner
+          push: false
+          tags: ${{ vars.DOCKERHUB_USERNAME }}/ria-collector-shop:latest
+
+        # =========================================
+        # 4. Scan Docker image
+        # =========================================
+      - name: Trivy Docker Image Scan
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: ${{ vars.DOCKERHUB_USERNAME }}/ria-collector-shop:latest
+          format: table
+          exit-code: '1'
+          severity: HIGH,CRITICAL
+          vuln-type: os,library
+          ignore-unfixed: true
+
+        # =========================================
+        # 5. Push Docker image
+        # =========================================
+      - name: Push image
+        env:
+          IMAGE: ${{ vars.DOCKERHUB_USERNAME }}/ria-collector-shop:latest
+        run: docker push "$IMAGE"
+
