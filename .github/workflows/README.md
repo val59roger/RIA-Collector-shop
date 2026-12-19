@@ -18,6 +18,8 @@ preparation ──> quality (lint → tests → sonar) ──> audit ──┐
 security (en parallèle, dès le départ) ────────────────────┘
 ```
 
+Si un job échoue, ceux qui en dépendent ne se lancent pas.
+
 ## 1. Source & Preparation (`ci.yml`)
 Checkout, Node 24.15.0 avec cache npm, `npm ci`, puis build Angular de production.
 
@@ -37,9 +39,15 @@ Checkout, Node 24.15.0 avec cache npm, `npm ci`, puis build Angular de productio
 
 ## 3. Quality (`quality.yml`), jobs en série
 1. **ESLint** : `npm run lint`
-2. **Tests** : Vitest avec couverture (seuil de 80 %), rapport conservé 7 jours
+2. **Tests** : Vitest avec couverture (seuil de 80 %), rapport `lcov.info`
+   conservé 7 jours
 3. **SonarQube Cloud** : seulement sur `main` ou sur une PR venant du même dépôt
-   (pas les forks). L'étape de scan n'est pas bloquante.
+   (pas les forks). Il récupère le rapport de couverture, lance le scan et
+   attend le Quality Gate (5 minutes maximum). **Bloquant** : un scan en échec
+   ou un Quality Gate non respecté fait échouer le job.
+
+Les résultats d'une PR apparaissent dans l'onglet *Pull Requests* de SonarQube
+Cloud. La vue `main` ne change qu'après le merge.
 
 ## 4. Audit (`audit.yml`), jobs en parallèle
 - **npm audit** : échec à partir de HIGH
@@ -47,11 +55,27 @@ Checkout, Node 24.15.0 avec cache npm, `npm ci`, puis build Angular de productio
   vulnérable HIGH ou plus
 
 ## 5. Docker (`docker.yml`)
-Attend `security` et `audit`. Construit l'image `angular-app:<SHA du commit>`,
-puis Trivy la scanne (échec sur HIGH/CRITICAL corrigeables).
+Attend `security` et `audit`. Étapes dans l'ordre :
 
-L'image n'est ni publiée sur un registre ni déployée.
+1. Checkout
+2. Connexion à Docker Hub (`DOCKERHUB_USERNAME` et `DOCKERHUB_TOKEN`)
+3. Construction de l'image `<utilisateur>/ria-collector-shop:latest`, gardée sur
+   le runner sans être publiée
+4. Scan Trivy de l'image : échec sur HIGH/CRITICAL corrigeables
+5. Publication sur Docker Hub (`docker push`)
 
-## Secrets
-- `SONAR_TOKEN` : à créer dans les secrets du dépôt
-- `GITHUB_TOKEN` : fourni automatiquement
+La publication vient après le scan : une image avec une faille bloquante n'est
+pas envoyée. L'étape n'a pas de condition de branche, donc une PR qui réussit
+publie aussi l'image `latest`. L'image n'est pas déployée.
+
+## Secrets et variables (Settings → Secrets and variables → Actions)
+
+| Nom | Type | Utilisation |
+|---|---|---|
+| `SONAR_TOKEN` | Secret | Scan SonarQube Cloud |
+| `DOCKERHUB_TOKEN` | Secret | Connexion Docker Hub (droit Read & Write) |
+| `DOCKERHUB_USERNAME` | Variable | Identifiant Docker Hub |
+| `GITHUB_TOKEN` | Automatique | Gitleaks, Zizmor |
+
+Les workflows appelés ne reçoivent pas les secrets automatiquement : `ci.yml`
+les transmet explicitement avec `secrets:`.
